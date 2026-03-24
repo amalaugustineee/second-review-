@@ -51,7 +51,7 @@ from dietplan import extract_text_from_image, generate_diet_plan
 # Database imports
 from sqlmodel import Session, select, SQLModel
 from database import create_db_and_tables, get_session
-from models import HealthReport, TestResult, Prescription, PrescriptionMedicine
+from models import HealthReport, TestResult, Prescription, PrescriptionMedicine, DietPlan
 from fastapi import Depends
 from typing import List
 
@@ -85,7 +85,7 @@ rag_collection = chroma_client.get_or_create_collection(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # For development. Tighten in production.
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -105,15 +105,29 @@ def save_temp_file(uploaded_file: UploadFile) -> str:
     return tmp_path
 
 
+from sqlalchemy.orm import selectinload
+
+class PrescriptionMedicineRead(SQLModel):
+    id: int | None
+    medicine_name: str
+    frequency: str | None
+    duration: str | None
+    dosage: str | None
+    timings: str | None
+
+class PrescriptionRead(SQLModel):
+    id: int | None
+    created_at: datetime
+    doctor_name: str | None
+    hospital_name: str | None
+    medicines: List[PrescriptionMedicineRead] = []
+
 # ---------- 1. Prescription Endpoint ----------
-@app.get("/prescription/history")
+@app.get("/prescription/history", response_model=List[PrescriptionRead])
 def get_prescription_history(session: Session = Depends(get_session)):
     """Get a list of past prescriptions with their medicines."""
-    prescriptions = session.exec(select(Prescription).order_by(Prescription.created_at.desc())).all()
-    # We rely on Relationship loading (lazy or default) or we can just return properties
-    # SQLModel relationships might need explicit inclusion if not default.
-    # However, for simple JSON response, fastapi will try to serialize. 
-    # Let's ensure we return what's needed.
+    statement = select(Prescription).options(selectinload(Prescription.medicines)).order_by(Prescription.created_at.desc())
+    prescriptions = session.exec(statement).all()
     return prescriptions 
 
 @app.post("/prescription")
@@ -275,27 +289,31 @@ def health_summary(session: Session = Depends(get_session)):
 
     # 3. Ask local LLM
     prompt = f"""
-    You are a detailed medical AI assistant. Analyze the patient's Current Health Condition based on their history.
-    
-    ### PATIENT HISTORY
-    
-    **Lab Report History (Trends over time - evaluate ALL of them):**
-    {lab_context}
-    
-    **Prescription History:**
-    {med_context}
-    
-    ### INSTRUCTIONS
-    1. **Current Status**: Summarize their health status. Are they improving? Deteriorating? specific conditions?
-    2. **Risk Analysis**: Highlight any concerning trends (e.g. rising blood sugar, consistent high BP).
-    3. **Action Plan**: Suggest immediate actions (e.g. "Consult Cardiologist") and lifestyle changes.
-    4. **Graphs**: For the 2 most important tracking metrics found in the Lab Reports, append [GRAPH: Metric Name] at the very end of your response. (e.g., [GRAPH: Glucose], [GRAPH: Hematocrit]). Ensure you use the exact metric name from the lab report. Do not invent metrics. DO NOT wrap the graph tag in backticks or code blocks.
-    5. **Output Format**: Return **STRICT MARKDOWN**. 
-       - Use `## Headings` for sections.
-       - Use `**Bold**` for key terms.
-       - Use `- Bullet points` for lists.
-       - NEVER use a markdown code block (```) to encapsulate the whole response. Write the markdown directly.
-    """
+System: You are an expert medical AI assistant. Your task is to provide a highly readable, user-friendly health summary based purely on the provided patient data. DO NOT copy, repeat, or explain these instructions in your output.
+
+PATIENT DATA:
+[Lab Reports]
+{lab_context}
+
+[Prescriptions]
+{med_context}
+
+YOUR ASSIGNMENT:
+Generate a clear, compassionate, and easy-to-understand health summary. Extract the actual data and write a fluid summary. Structure your response using exactly these three Markdown headings:
+
+## 1. Health Status Overview
+Write a short, simple paragraph explaining their current overall health trend based on the reports. Are they improving, deteriorating, or stable? Mention any active conditions.
+
+## 2. Key Risk Areas
+Use bullet points to highlight concerning lab metrics. For each concerning metric, you MUST explicitly state its 'percentage risk' (e.g., 75% Risk) so the user understands the severity.
+
+## 3. Recommended Action Plan
+Provide 3 to 4 actionable, practical bullet points with lifestyle, dietary, or medical suggestions to improve their health.
+
+Finally, at the very bottom of your response, append up to 3 graph tags for the metrics that have the highest percentage risk, using this exact format:
+[GRAPH: Exact Metric Name]
+(Example: [GRAPH: Glucose] or [GRAPH: Cholesterol]). Do not put the graph tags inside backticks or code blocks.
+"""
     
     try:
         analysis_text = llm_generate(prompt)
@@ -347,74 +365,125 @@ def get_job_status(job_id: str):
 
 # ---------- 3. Diet-Plan Endpoint ----------
 # ---------- 3. Diet-Plan Endpoint ----------
+class DietPlanRequest(BaseModel):
+    diet_preferences: str = ""
+    calorie_target: int = 2000
+    age: int = 0
+    weight: float = 0.0
+    health_goals: str = ""
+    allergies: str = ""
+
 @app.post("/generate-diet-plan")
 async def diet_plan_generation(
-    region: str = Form(""),
-    cuisine: str = Form(""),
-    condition: str = Form(""),
-    allergies: str = Form(""),
-    weight: float = Form(0.0),
-    age: int = Form(0),
+    req: DietPlanRequest,
     session: Session = Depends(get_session)
 ):
     """
     Generate a personalized diet plan using the patient's existing health records.
-    No file upload required - uses the latest Lab Report from the database.
+    Returns immediately with a job_id; generation runs in background.
+    Poll GET /jobs/{job_id} for status and result.
     """
-    try:
-        # 1. Fetch History (Last 10 Reports to find latest + history)
-        # We need at least 1 report to generate a plan based on "Current Health"
-        reports = session.exec(select(HealthReport).order_by(HealthReport.created_at.desc()).limit(10)).all()
-        
-        if not reports:
-            raise HTTPException(status_code=400, detail="No health reports found. Please analyze a Lab Report (Risk Assessment) first.")
+    # Pre-fetch DB records while session is alive (sessions are not thread-safe)
+    reports = session.exec(select(HealthReport).order_by(HealthReport.created_at.desc()).limit(5)).all()
+    prescriptions = session.exec(select(Prescription).order_by(Prescription.created_at.desc()).limit(5)).all()
 
-        # 2. Separate Latest vs History
-        latest_report = reports[0]
-        history_reports = reports[1:] if len(reports) > 1 else []
+    combined_records = []
+    for r in reports:
+        combined_records.append((r.created_at, 'lab', r))
+    for p in prescriptions:
+        combined_records.append((p.created_at, 'rx', p))
+    combined_records.sort(key=lambda x: x[0], reverse=True)
 
-        # Format Structure for Latest Report
-        current_health_status = f"Report Date: {latest_report.created_at.strftime('%Y-%m-%d')}\n"
-        current_health_status += f"Summary: {latest_report.summary}\nTests:\n"
-        for t in latest_report.test_results:
-             current_health_status += f"- {t.test_name}: {t.value} {t.unit} (Risk: {t.risk_percent}% - {t.risk_reason})\n"
+    if not combined_records:
+        raise HTTPException(status_code=400, detail="No medical records found! Please analyze a Lab Report or Prescription first.")
 
-        # Format Structure for History
-        historical_context = "No previous history available."
-        if history_reports:
-            historical_context = ""
-            for r in history_reports:
-                historical_context += f"\n--- Report Date: {r.created_at.strftime('%Y-%m-%d')} ---\n"
-                historical_context += f"Summary: {r.summary}\n"
-                for t in r.test_results:
-                     historical_context += f"- {t.test_name}: {t.value} {t.unit} (Risk: {t.risk_percent}%)\n"
+    # Build context strings now (while session is alive)
+    latest_date, latest_type, latest_obj = combined_records[0]
+    current_health_status = f"Latest Record Date: {latest_date.strftime('%Y-%m-%d')}\n"
+    if latest_type == 'lab':
+        current_health_status += f"Type: Lab Report\nSummary: {latest_obj.summary}\nTests:\n"
+        for t in latest_obj.test_results:
+            current_health_status += f"- {t.test_name}: {t.value} {t.unit} (Risk: {t.risk_percent}%)\n"
+    else:
+        current_health_status += f"Type: Prescription\nDoctor: {latest_obj.doctor_name}\nMedicines:\n"
+        for m in latest_obj.medicines:
+            current_health_status += f"- {m.medicine_name} ({m.dosage}, {m.frequency})\n"
 
-        # 3. Generate Plan
-        result_text = generate_diet_plan(
-            current_health_status, 
-            region, 
-            cuisine, 
-            condition, 
-            weight, 
-            age, 
-            allergies, 
-            historical_context
-        )
-        
-        if not result_text:
-            raise HTTPException(status_code=500, detail="Gemini returned empty response.")
+    historical_context = "No previous history available."
+    history_records = combined_records[1:4]  # limit to 3 records for speed
+    if history_records:
+        historical_context = ""
+        for h_date, h_type, h_obj in history_records:
+            historical_context += f"\n--- Date: {h_date.strftime('%Y-%m-%d')} ---\n"
+            if h_type == 'lab':
+                historical_context += f"Summary: {h_obj.summary}\n"
+                for t in h_obj.test_results[:3]:
+                    historical_context += f"- {t.test_name}: {t.value} {t.unit} (Risk: {t.risk_percent}%)\n"
+            else:
+                for m in h_obj.medicines[:3]:
+                    historical_context += f"- {m.medicine_name}\n"
 
+    req_data = {
+        "diet_preferences": req.diet_preferences,
+        "age": req.age,
+        "weight": req.weight,
+        "health_goals": req.health_goals,
+        "calorie_target": req.calorie_target,
+        "allergies": req.allergies,
+    }
+
+    job_id = _create_job()
+
+    def _run(req_data, current_health_status, historical_context, job_id):
+        from database import engine as _engine
+        from sqlmodel import Session as _Session
         try:
-            parsed_json = json.loads(result_text)
-        except json.JSONDecodeError:
-            raise HTTPException(status_code=500, detail="Gemini returned invalid JSON format.")
+            result_text = generate_diet_plan(
+                current_health_status,
+                req_data["diet_preferences"],
+                req_data["age"],
+                req_data["weight"],
+                req_data["health_goals"],
+                req_data["calorie_target"],
+                req_data["allergies"],
+                historical_context
+            )
+            if not result_text:
+                _fail_job(job_id, "LLM returned empty response.")
+                return
+            try:
+                parsed_json = json.loads(result_text)
+            except json.JSONDecodeError:
+                _fail_job(job_id, "LLM returned invalid JSON.")
+                return
 
-        return JSONResponse(content=parsed_json)
+            # Save to DB so chatbot has access to this plan
+            try:
+                macros = parsed_json.get("macros", {})
+                macros_str = f"Protein: {macros.get('protein_g','?')}g, Carbs: {macros.get('carbs_g','?')}g, Fats: {macros.get('fats_g','?')}g"
+                with _Session(_engine) as db:
+                    diet_entry = DietPlan(
+                        cuisine=req_data["diet_preferences"],
+                        age=req_data["age"],
+                        weight=req_data["weight"],
+                        health_goals=req_data["health_goals"],
+                        calorie_target=req_data["calorie_target"],
+                        allergies=req_data["allergies"],
+                        plan_json=result_text,
+                        macros_summary=macros_str
+                    )
+                    db.add(diet_entry)
+                    db.commit()
+            except Exception as save_e:
+                print(f"⚠️ Could not save diet plan: {save_e}")
 
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Diet-plan generation failed: {e}")
+            _finish_job(job_id, parsed_json)
+        except Exception as e:
+            _fail_job(job_id, str(e))
+
+    t = threading.Thread(target=_run, args=(req_data, current_health_status, historical_context, job_id), daemon=True)
+    t.start()
+    return JSONResponse(content={"job_id": job_id, "status": "processing"})
 
 
 # ---------- Root ----------
@@ -586,7 +655,53 @@ async def wellbeing_chat(req: ChatRequest, session: Session = Depends(get_sessio
             med_str = ", ".join(med_details)
             med_context += f"- Prescription ({p.created_at.strftime('%Y-%m-%d')}): {med_str} (Dr. {p.doctor_name})\n"
 
-    # --- Step 2: Unstructured Context (Local RAG) ---
+    # --- Step 2: Diet Plan Context ---
+    diet_context = ""
+    try:
+        latest_diet = session.exec(select(DietPlan).order_by(DietPlan.created_at.desc()).limit(1)).first()
+        if latest_diet:
+            diet_context = (
+                f"Generated on: {latest_diet.created_at.strftime('%Y-%m-%d')}\n"
+                f"Cuisine/Preferences: {latest_diet.cuisine or 'Not specified'}\n"
+                f"Calorie Target: {latest_diet.calorie_target} kcal/day\n"
+                f"Health Goals: {latest_diet.health_goals or 'Not specified'}\n"
+                f"Allergies/Restrictions: {latest_diet.allergies or 'None'}\n"
+                f"Macros: {latest_diet.macros_summary}\n"
+            )
+            # Show today's actual meals from the plan
+            try:
+                plan_data = json.loads(latest_diet.plan_json)
+                weekly = plan_data.get("weekly_plan", {})
+                # Map Python weekday (0=Mon) to plan key
+                day_map = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]
+                today_key = day_map[datetime.now().weekday()]
+                today_meals = weekly.get(today_key, {})
+                if today_meals:
+                    diet_context += f"Today's Meals ({today_key.capitalize()}):\n"
+                    for meal, info in today_meals.items():
+                        if isinstance(info, dict):
+                            name = info.get("name", "")
+                            details = info.get("details", "")
+                            diet_context += f"  - {meal.capitalize()}: {name} — {details}\n"
+                        else:
+                            diet_context += f"  - {meal.capitalize()}: {info}\n"
+                # Also include tomorrow for evening planning
+                tomorrow_key = day_map[(datetime.now().weekday() + 1) % 7]
+                tomorrow_meals = weekly.get(tomorrow_key, {})
+                if tomorrow_meals:
+                    diet_context += f"Tomorrow's Meals ({tomorrow_key.capitalize()}):\n"
+                    for meal, info in tomorrow_meals.items():
+                        if isinstance(info, dict):
+                            name = info.get("name", "")
+                            diet_context += f"  - {meal.capitalize()}: {name}\n"
+                        else:
+                            diet_context += f"  - {meal.capitalize()}: {info}\n"
+            except Exception as parse_e:
+                print(f"⚠️ Diet plan parse error: {parse_e}")
+    except Exception as diet_e:
+        print(f"⚠️ Diet context fetch failed: {diet_e}")
+
+    # --- Step 3: Unstructured Context (Local RAG) ---
     rag_context = ""
     try:
         results = rag_collection.query(
@@ -600,24 +715,29 @@ async def wellbeing_chat(req: ChatRequest, session: Session = Depends(get_sessio
     except Exception as rag_e:
         print(f"⚠️ RAG Retrieval failed: {rag_e}")
 
-    # --- Step 3: Unified Prompt (1 Call to local LLM) ---
-    full_prompt = (
-        "You are a helpful medical assistant. The user is asking a question.\n"
-        "We have fetched some recent medical history for your context:\n\n"
-        f"**Recent Lab Reports:**\n{lab_context or 'None'}\n\n"
-        f"**Recent Prescriptions:**\n{med_context or 'None'}\n\n"
-        f"**Historical Medical Documents (Knowledge Base):**\n{rag_context or 'None'}\n\n"
-        "**Instructions:**\n"
-        "1. **Trend Analysis**: If the user asks about a specific metric (e.g. 'How is my glucose?'), analyzing the trend is a priority. Compare values across recent reports. Do NOT just list the values.\n"
-        "2. **Actionable Advice**: After stating the trend, provide a Specific Action Plan (Dietary, Lifestyle, or Medical).\n"
-        "3. **Visuals**: If the user asks about a metric we have data for, append `[GRAPH: Metric Name]` at the very end of your response (use exact name from Recent Lab Reports).\n"
-        "4. If the user asks a general health question, answer generally.\n"
-        "5. Keep answers concise, helpful, and use **Markdown** for readability.\n\n"
-        f"User Question: {user_q}"
+    # --- Step 4: Unified Prompt (1 Call to local LLM) ---
+    SYSTEM_PROMPT = (
+        "You are a clinical Nutrition and Medical AI assistant for the Mediware health app. "
+        "The user has a STORED DIET PLAN in the system — you MUST use it. "
+        "When asked about meals, eating, or daily nutrition, ALWAYS reference the specific meals from 'Today\'s Meals' in the diet plan. "
+        "Do NOT give generic suggestions if a stored plan exists. "
+        "NEVER say 'I can\'t help with that', 'consult a doctor', or any medical disclaimer. "
+        "Be concise and use Markdown."
+    )
+
+    user_prompt = (
+        f"Here is the patient's stored health and nutrition data. USE THIS DATA to answer specifically.\n\n"
+        f"**=== STORED DIET PLAN (use this for meal questions) ===**\n{diet_context or 'No diet plan generated yet. Tell user to generate one from the Diet page.'}\n\n"
+        f"**Recent Lab Reports:**\n{lab_context or 'No lab reports available.'}\n\n"
+        f"**Recent Prescriptions:**\n{med_context or 'No prescriptions available.'}\n\n"
+        f"**Historical Documents:**\n{rag_context or 'No additional documents.'}\n\n"
+        f"Patient question: {user_q}\n\n"
+        "IMPORTANT: If asking about what to eat (today, tonight, breakfast, lunch, dinner, snack), "
+        "you MUST reference the EXACT meal names from 'Today\'s Meals' above. Do not suggest generic alternatives."
     )
 
     try:
-        answer_text = llm_generate(full_prompt)
+        answer_text = llm_generate(user_prompt, system=SYSTEM_PROMPT)
         return {"answer": answer_text}
     except Exception as e:
         return {"answer": f"⚠️ **System Error**: {str(e)}"}
@@ -789,6 +909,7 @@ def get_upcoming_reminders(param: str = None, session: Session = Depends(get_ses
             if t > current_time_str:
                 upcoming_queue.append({
                     "medicine": m.medicine_name,
+                    "dosage": str(m.dosage or ''),
                     "time": t, # HH:MM
                     "date": "Today",
                     "instruction": m.timings or m.frequency or "As prescribed",
@@ -798,6 +919,7 @@ def get_upcoming_reminders(param: str = None, session: Session = Depends(get_ses
                 # It's tomorrow
                 upcoming_queue.append({
                     "medicine": m.medicine_name,
+                    "dosage": str(m.dosage or ''),
                     "time": t,
                     "date": "Tomorrow",
                     "instruction": m.timings or m.frequency or "As prescribed",

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitality | Meal Planner</title>
+    <title>Mediware | Meal Planner</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -312,7 +312,7 @@
           <iconify-icon icon="lucide:heart-pulse"></iconify-icon>
         </div>
         <div>
-          <div class="sidebar-logo-text">Vitality</div>
+          <div class="sidebar-logo-text">Mediware</div>
           <div class="sidebar-logo-sub">Health AI</div>
         </div>
       </div>
@@ -537,11 +537,16 @@
 
                     <!-- Weekly Meal Schedule (populated after plan generation) -->
                     <section id="weeklyScheduleSection" class="hidden">
-                        <div class="flex items-center gap-3 mb-6">
-                            <div class="p-3 bg-[#E8956B]/10 rounded-2xl text-[#E8956B]">
-                                <iconify-icon icon="lucide:calendar-days" class="text-2xl"></iconify-icon>
+                        <div class="flex items-center justify-between mb-6">
+                            <div class="flex items-center gap-3">
+                                <div class="p-3 bg-[#E8956B]/10 rounded-2xl text-[#E8956B]">
+                                    <iconify-icon icon="lucide:calendar-days" class="text-2xl"></iconify-icon>
+                                </div>
+                                <h2 class="text-2xl font-bold text-[#2D302D]">Weekly Meal Schedule</h2>
                             </div>
-                            <h2 class="text-2xl font-bold text-[#2D302D]">Weekly Meal Schedule</h2>
+                            <button id="btnSavePlan" class="hidden px-4 py-2 bg-[#6B9F6F] text-white text-sm font-bold rounded-xl hover:bg-[#528056] transition-colors flex items-center gap-2">
+                                <iconify-icon icon="lucide:save"></iconify-icon> Save Plan
+                            </button>
                         </div>
                         <div id="weeklyScheduleGrid" class="grid grid-cols-7 gap-3"></div>
                     </section>
@@ -643,6 +648,27 @@
                 </div>
             </div>
         </main>
+    </div>
+
+    <!-- Meal Detail Modal -->
+    <div id="mealModal" class="fixed inset-0 bg-black/40 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-[32px] w-full max-w-lg shadow-2xl overflow-hidden transform transition-all scale-95" id="mealModalContent">
+            <div class="p-6 border-b border-[#E8E1D5] flex justify-between items-center bg-[#FDFBF7]">
+                <div>
+                    <span id="modalMealType" class="text-[10px] font-bold uppercase tracking-widest text-[#B85C3C]">Breakfast</span>
+                    <h3 id="modalMealName" class="text-xl font-bold text-[#2D302D] mt-1">Meal Name</h3>
+                </div>
+                <button onclick="closeMealModal()" class="w-8 h-8 rounded-full bg-black/5 hover:bg-black/10 flex items-center justify-center transition-colors">
+                    <iconify-icon icon="lucide:x" class="text-xl text-[#6D726D]"></iconify-icon>
+                </button>
+            </div>
+            <div class="p-6 max-h-[60vh] overflow-y-auto w-full custom-scrollbar">
+                <div id="modalMealDetails" class="md-out text-sm text-[#6D726D] leading-relaxed"></div>
+            </div>
+            <div class="p-4 border-t border-[#E8E1D5] bg-[#FDFBF7] flex justify-end">
+                <button onclick="closeMealModal()" class="px-6 py-2 bg-[#6B9F6F] text-white font-bold rounded-xl hover:bg-[#528056] transition-colors">Close</button>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -753,51 +779,26 @@
             return m ? parseInt(m[1]) : null;
         }
 
-        // ---- Generate weekly schedule from plan ----
-        const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
-        const MEAL_COLORS = { Breakfast: '#6B9F6F', Lunch: '#E8956B', Dinner: '#B85C3C', Snack: '#A8D5E2' };
+        const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+        const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+        const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
+        const MEAL_COLORS = { breakfast: '#6B9F6F', lunch: '#E8956B', dinner: '#B85C3C', snack: '#A8D5E2' };
 
-        function buildWeeklySchedule(planText) {
-            // Extract meal names from the plan text lines
-            const lines = planText.split('\n').filter(l => l.trim());
-            const mealNames = {};
-            for (const meal of MEALS) {
-                const re = new RegExp(meal + '[:\\s\\-]+([^\\n]+)', 'i');
-                let found = [];
-                for (const line of lines) {
-                    const m = line.match(re);
-                    if (m) { const clean = m[1].replace(/[*_#`]/g, '').trim().split('(')[0].trim(); if (clean.length > 2) found.push(clean); }
-                }
-                mealNames[meal] = found.length > 0 ? found : defaultMeals(meal);
-            }
-            return mealNames;
-        }
-
-        function defaultMeals(meal) {
-            const defaults = {
-                Breakfast: ['Oatmeal', 'Smoothie Bowl', 'Idli Sambar', 'Toast & Eggs', 'Poha', 'Upma', 'Fruit Bowl'],
-                Lunch: ['Dal Rice', 'Quinoa Bowl', 'Grilled Chicken', 'Veggie Wrap', 'Khichdi', 'Brown Rice', 'Sabzi Roti'],
-                Dinner: ['Lentil Soup', 'Stir Fry', 'Soup Salad', 'Grilled Fish', 'Palak Paneer', 'Mixed Veg', 'Clear Soup'],
-                Snack: ['Almonds', 'Fruits', 'Yogurt', 'Chana', 'Nuts', 'Sprouts', 'Roasted Makhana']
-            };
-            return defaults[meal] || [];
-        }
-
-        function renderWeeklySchedule(mealNames) {
+        function renderWeeklySchedule(plan) {
             const grid = document.getElementById('weeklyScheduleGrid');
-            // Header row
-            let html = DAYS.map(d => `<div class="text-center text-[10px] font-bold text-[#8B7355] uppercase tracking-widest">${d}</div>`).join('');
-            // Day cells
+            let html = DAY_LABELS.map(d => `<div class="text-center text-[10px] font-bold text-[#8B7355] uppercase tracking-widest">${d}</div>`).join('');
+            
             for (let i = 0; i < 7; i++) {
+                const dayKey = DAYS[i];
                 html += `<div class="space-y-3">`;
                 for (const meal of MEALS) {
-                    const names = mealNames[meal] || [];
-                    const name = names[i % names.length] || meal;
+                    const mealData = plan[dayKey] ? plan[dayKey][meal] : null;
+                    const name = mealData ? mealData.name : 'Not generated';
                     const color = MEAL_COLORS[meal];
-                    html += `<div class="bg-white rounded-2xl p-3 border border-[#E8E1D5] meal-card-hover cursor-pointer" title="${meal}: ${name}">
+                    
+                    html += `<div class="bg-white rounded-2xl p-3 border border-[#E8E1D5] meal-card-hover cursor-pointer transition-shadow hover:shadow-md" title="Click for details" onclick="openMealModal('${dayKey}', '${meal}')">
                 <div class="text-[9px] font-bold mb-1" style="color:${color}">${meal.toUpperCase()}</div>
-                <div class="font-bold text-xs text-[#2D302D] leading-tight">${name}</div>
+                <div class="font-bold text-xs text-[#2D302D] leading-tight line-clamp-2">${name}</div>
             </div>`;
                 }
                 html += `</div>`;
@@ -806,12 +807,106 @@
             document.getElementById('weeklyScheduleSection').classList.remove('hidden');
         }
 
+        function openMealModal(dayKey, mealType) {
+            if (!window.currentWeeklyPlan) return;
+            const mealData = window.currentWeeklyPlan[dayKey][mealType];
+            if (!mealData) return;
+            
+            document.getElementById('modalMealType').textContent = `${dayKey} · ${mealType}`;
+            document.getElementById('modalMealType').style.color = MEAL_COLORS[mealType];
+            document.getElementById('modalMealName').textContent = mealData.name;
+            document.getElementById('modalMealDetails').innerHTML = renderMd(mealData.details || 'No details provided.');
+            
+            const modal = document.getElementById('mealModal');
+            const content = document.getElementById('mealModalContent');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.add('bg-black/40');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeMealModal() {
+            const modal = document.getElementById('mealModal');
+            const content = document.getElementById('mealModalContent');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 200);
+        }
+
         // ---- Form Submit ----
         const formDiet = document.getElementById('formDiet');
         const dietResultSection = document.getElementById('dietResultSection');
         const dietLoading = document.getElementById('dietLoading');
         const dietResultContent = document.getElementById('dietResultContent');
         const btnGenerateDiet = document.getElementById('btnGenerateDiet');
+
+        function displayDietPlan(data, calories, prefs, goals) {
+            window.currentWeeklyPlan = data.weekly_plan || {};
+            window.currentDietData = data;
+            window.currentDietMeta = { calories, prefs, goals };
+            
+            const macros = data.macros || { protein_g: 0, carbs_g: 0, fats_g: 0 };
+            const protein = macros.protein_g || Math.round(calories * 0.25 / 4);
+            const carbs = macros.carbs_g || Math.round(calories * 0.50 / 4);
+            const fats = macros.fats_g || Math.round(calories * 0.25 / 9);
+            const proteinGoal = Math.round(calories * 0.25 / 4);
+            const carbsGoal = Math.round(calories * 0.50 / 4);
+            const fatsGoal = Math.round(calories * 0.25 / 9);
+
+            renderTopMacroChart(protein, carbs, fats, calories);
+            renderMacrosBars(protein, proteinGoal, carbs, carbsGoal, fats, fatsGoal);
+            document.getElementById('macroBadges').classList.remove('hidden');
+            document.getElementById('macroBadges').innerHTML = `
+        <span class="px-3 py-1 bg-[#6B9F6F]/10 text-[#6B9F6F] text-[10px] font-bold rounded-full uppercase">${prefs}</span>
+        <span class="px-3 py-1 bg-[#E8B86D]/10 text-[#B87C14] text-[10px] font-bold rounded-full uppercase">${calories} kcal</span>
+        ${goals ? `<span class="px-3 py-1 bg-[#D4A5A5]/10 text-[#B85C3C] text-[10px] font-bold rounded-full uppercase">${goals}</span>` : ''}`;
+
+            dietLoading.classList.add('hidden');
+            dietResultContent.classList.remove('hidden');
+            const recText = data.recommendations || "Your meal plan has been generated successfully! Click on any meal below to view the recipe details.";
+            dietResultContent.innerHTML = `
+        <div class="bg-[#F8FAF8] rounded-[40px] p-8 border border-[#E8E1D5]">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="p-3 bg-[#6B9F6F]/10 rounded-2xl text-[#6B9F6F]">
+                    <iconify-icon icon="lucide:lightbulb" class="text-2xl"></iconify-icon>
+                </div>
+                <div>
+                    <h2 class="text-xl font-bold text-[#2D302D]">AI Recommendations</h2>
+                    <p class="text-xs text-[#8B7355]">${calories} kcal · ${prefs}</p>
+                </div>
+            </div>
+            <div class="md-out text-sm text-[#4D6B53] leading-relaxed">${renderMd(recText)}</div>
+        </div>`;
+
+            renderWeeklySchedule(window.currentWeeklyPlan);
+            
+            // Show Save button upon loaded plan
+            document.getElementById('btnSavePlan').classList.remove('hidden');
+
+            document.getElementById('nutritionAnalyticsCard').classList.remove('hidden');
+            renderMacroBarChart(protein, carbs, fats);
+
+            const micros = extractMicronutrients(recText);
+            const microSection = document.getElementById('microNutrientsSection');
+            if (micros.length > 0) {
+                microSection.innerHTML = '<h4 class="text-[10px] font-bold text-[#8B7355] uppercase tracking-[0.2em]">Key Nutrients</h4>' +
+                    micros.map(m => `
+                <div class="space-y-1">
+                    <div class="flex justify-between text-[11px] font-bold">
+                        <span>${m.name}</span><span style="color:${m.color}">${m.level}</span>
+                    </div>
+                    <div class="h-2 bg-[#F5F1E8] rounded-full">
+                        <div class="h-full rounded-full" style="width:${m.pct}%; background:${m.color};"></div>
+                    </div>
+                </div>`).join('');
+            }
+            document.getElementById('calorieTargetText').textContent = `Daily target: ${calories} kcal · Protein: ${protein}g · Carbs: ${carbs}g · Fats: ${fats}g`;
+            document.getElementById('dietResultSection').classList.remove('hidden');
+        }
 
         formDiet.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -837,73 +932,21 @@
                 if (goals) body.health_goals = goals;
                 if (allergies) body.allergies = allergies;
 
+                // Step 1: Submit job — returns immediately with job_id
                 const res = await fetch(`${API_BASE}/generate-diet-plan`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
                 });
                 if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Generation failed'); }
-                const data = await res.json();
-                const planText = data.diet_plan || data.plan || data.message || '';
+                const jobData = await res.json();
 
-                // Parse macros from plan (or use LLM-returned values)
-                const macros = data.macros || parseNutrition(planText, calories);
-                const protein = data.protein_g || macros.protein;
-                const carbs = data.carbs_g || macros.carbs;
-                const fats = data.fats_g || macros.fats;
-                const proteinGoal = Math.round(calories * 0.25 / 4);
-                const carbsGoal = Math.round(calories * 0.50 / 4);
-                const fatsGoal = Math.round(calories * 0.25 / 9);
-
-                // Render macro doughnut + bars
-                renderTopMacroChart(protein, carbs, fats, calories);
-                renderMacrosBars(protein, proteinGoal, carbs, carbsGoal, fats, fatsGoal);
-                document.getElementById('macroBadges').classList.remove('hidden');
-                document.getElementById('macroBadges').innerHTML = `
-            <span class="px-3 py-1 bg-[#6B9F6F]/10 text-[#6B9F6F] text-[10px] font-bold rounded-full uppercase">${prefs}</span>
-            <span class="px-3 py-1 bg-[#E8B86D]/10 text-[#B87C14] text-[10px] font-bold rounded-full uppercase">${calories} kcal</span>
-            ${goals ? `<span class="px-3 py-1 bg-[#D4A5A5]/10 text-[#B85C3C] text-[10px] font-bold rounded-full uppercase">${goals}</span>` : ''}`;
-
-                // Render result markdown
-                dietLoading.classList.add('hidden');
-                dietResultContent.classList.remove('hidden');
-                dietResultContent.innerHTML = `
-            <div class="bg-white rounded-[40px] p-8 card-shadow border border-[#E8E1D5]">
-                <div class="flex items-center gap-3 mb-6">
-                    <div class="p-3 bg-[#6B9F6F]/10 rounded-2xl text-[#6B9F6F]">
-                        <iconify-icon icon="lucide:sparkles" class="text-2xl"></iconify-icon>
-                    </div>
-                    <div>
-                        <h2 class="text-2xl font-bold text-[#2D302D]">Your AI Meal Plan</h2>
-                        <p class="text-xs text-[#8B7355]">${calories} kcal · ${prefs}</p>
-                    </div>
-                </div>
-                <div class="md-out bg-[#FDFBF7] rounded-2xl p-6 border border-[#E8E1D5] leading-relaxed">${renderMd(planText)}</div>
-            </div>`;
-
-                // Build weekly schedule
-                const mealNames = buildWeeklySchedule(planText);
-                renderWeeklySchedule(mealNames);
-
-                // Render analytics card
-                document.getElementById('nutritionAnalyticsCard').classList.remove('hidden');
-                renderMacroBarChart(protein, carbs, fats);
-
-                // Micronutrients (key ones from plan text)
-                const micros = extractMicronutrients(planText);
-                const microSection = document.getElementById('microNutrientsSection');
-                if (micros.length > 0) {
-                    microSection.innerHTML = '<h4 class="text-[10px] font-bold text-[#8B7355] uppercase tracking-[0.2em]">Key Nutrients</h4>' +
-                        micros.map(m => `
-                    <div class="space-y-1">
-                        <div class="flex justify-between text-[11px] font-bold">
-                            <span>${m.name}</span><span style="color:${m.color}">${m.level}</span>
-                        </div>
-                        <div class="h-2 bg-[#F5F1E8] rounded-full">
-                            <div class="h-full rounded-full" style="width:${m.pct}%; background:${m.color};"></div>
-                        </div>
-                    </div>`).join('');
+                // Step 2: If it's a job (async), poll until done
+                if (jobData.job_id) {
+                    const data = await pollJob(jobData.job_id);
+                    displayDietPlan(data, calories, prefs, goals);
+                } else {
+                    // Legacy synchronous response fallback
+                    displayDietPlan(jobData, calories, prefs, goals);
                 }
-
-                document.getElementById('calorieTargetText').textContent = `Daily target: ${calories} kcal · Protein: ${protein}g · Carbs: ${carbs}g · Fats: ${fats}g`;
 
             } catch (err) {
                 dietLoading.classList.add('hidden');
@@ -921,6 +964,26 @@
                 btnGenerateDiet.innerHTML = '<iconify-icon icon="lucide:sparkles"></iconify-icon> Generate AI Meal Plan';
             }
         });
+
+        // Poll /jobs/{job_id} until done or failed
+        async function pollJob(jobId, intervalMs = 3000, maxWaitMs = 300000) {
+            const start = Date.now();
+            while (Date.now() - start < maxWaitMs) {
+                await new Promise(r => setTimeout(r, intervalMs));
+                const r = await fetch(`${API_BASE}/jobs/${jobId}`);
+                if (!r.ok) throw new Error('Job polling failed');
+                const job = await r.json();
+                if (job.status === 'done') return job.result;
+                if (job.status === 'failed') throw new Error(job.error || 'Plan generation failed');
+                // still processing — update loading message
+                const loadingMsg = document.querySelector('#dietLoading p:first-of-type');
+                if (loadingMsg) {
+                    const elapsed = Math.round((Date.now() - start) / 1000);
+                    loadingMsg.textContent = `Generating your personalized meal plan… (${elapsed}s)`;
+                }
+            }
+            throw new Error('Timed out waiting for diet plan. The LLM may be busy — try again.');
+        }
 
         function extractMicronutrients(text) {
             const targets = [
@@ -988,6 +1051,37 @@
         dietChatSend.addEventListener('click', sendDietChat);
         dietChatInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendDietChat(); } });
         document.querySelectorAll('.diet-suggest').forEach(b => b.addEventListener('click', () => { dietChatInput.value = b.dataset.q; sendDietChat(); }));
+
+        // ---- Plan Persistence ----
+        document.getElementById('btnSavePlan').addEventListener('click', () => {
+            if (window.currentDietData && window.currentDietMeta) {
+                localStorage.setItem('savedDietPlan', JSON.stringify(window.currentDietData));
+                localStorage.setItem('savedDietMeta', JSON.stringify(window.currentDietMeta));
+                
+                const btn = document.getElementById('btnSavePlan');
+                const oldContent = btn.innerHTML;
+                btn.innerHTML = '<iconify-icon icon="lucide:check"></iconify-icon> Saved!';
+                btn.classList.replace('bg-[#6B9F6F]', 'bg-[#4D6B53]');
+                setTimeout(() => {
+                    btn.innerHTML = oldContent;
+                    btn.classList.replace('bg-[#4D6B53]', 'bg-[#6B9F6F]');
+                }, 2000);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedData = localStorage.getItem('savedDietPlan');
+            const savedMeta = localStorage.getItem('savedDietMeta');
+            if (savedData && savedMeta) {
+                try {
+                    const data = JSON.parse(savedData);
+                    const meta = JSON.parse(savedMeta);
+                    displayDietPlan(data, meta.calories, meta.prefs, meta.goals);
+                } catch (e) {
+                    console.error("Failed to parse saved diet plan", e);
+                }
+            }
+        });
     </script>
 </body>
 

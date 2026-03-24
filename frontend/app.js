@@ -754,9 +754,22 @@
             const labs = await resLab.json();
             labsData = labs; // Save for chart
             if (Array.isArray(labs) && labs.length) {
-              historyReports.innerHTML = `<ul class="hist-list">${labs.map(r =>
-                `<li><strong>${r.created_at ? r.created_at.slice(0, 10) : 'Date N/A'}</strong>: ${r.summary || 'No summary'}</li>`
-              ).join('')}</ul>`;
+              historyReports.innerHTML = `<div class="space-y-4 relative before:absolute before:inset-0 before:ml-[3px] before:w-[2px] before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:bg-[#E8E1D5] hidden md:block" style="display:none;"></div>` + 
+                `<div class="space-y-5">${labs.map((r, i) => `
+                <div class="relative pl-6">
+                   <div class="absolute left-0 top-[18px] w-2 h-2 rounded-full ${i === 0 ? 'bg-[#4D6B53] ring-4 ring-[#4D6B53]/20' : 'bg-[#88A68B]'} z-10 transition-colors"></div>
+                   ${i !== labs.length - 1 ? '<div class="absolute left-[3px] top-[26px] bottom-[-28px] w-[2px] bg-[#E8E1D5] z-0"></div>' : ''}
+                   <div class="bg-[#FDFBF7] p-5 rounded-[20px] border border-[#F5EFE6] hover:border-[#88A68B] transition-all shadow-sm hover:shadow-md">
+                      <div class="flex items-center justify-between mb-3">
+                         <div class="flex items-center gap-2">
+                            <iconify-icon icon="lucide:calendar-clock" class="text-[#88A68B] flex-shrink-0 text-sm"></iconify-icon>
+                            <span class="text-[11px] font-bold tracking-widest text-[#88A68B] uppercase">${r.created_at ? r.created_at.slice(0, 10).replace(/-/g, '/') : 'Unknown Date'}</span>
+                         </div>
+                         ${i === 0 ? '<span class="px-2 py-0.5 bg-[#D1FAE5] text-[#065F46] text-[10px] uppercase font-bold rounded-md tracking-wider">Latest</span>' : ''}
+                      </div>
+                      <p class="text-sm font-medium text-[#2D302D] leading-relaxed line-clamp-2" title="${r.summary || ''}">${r.summary || 'Detailed lab analysis completed.'}</p>
+                   </div>
+                </div>`).join('')}</div>`;
             } else {
               historyReports.innerHTML = '<p>No lab reports found.</p>';
             }
@@ -771,9 +784,24 @@
           if (resPres.ok) {
             const pres = await resPres.json();
             if (Array.isArray(pres) && pres.length) {
-              historyPrescriptions.innerHTML = `<ul class="hist-list">${pres.map(p =>
-                `<li><strong>${p.created_at ? p.created_at.slice(0, 10) : 'Date N/A'}</strong>: ${p.doctor_name || 'MD'} - ${p.medicines ? p.medicines.length + ' meds' : ''}</li>`
-              ).join('')}</ul>`;
+              historyPrescriptions.innerHTML = `<div class="space-y-5">${pres.map((p, i) => `
+                <div class="relative pl-6">
+                   <div class="absolute left-0 top-[18px] w-2 h-2 rounded-full ${i === 0 ? 'bg-[#991B1B] ring-4 ring-[#991B1B]/20' : 'bg-[#D47B5A]'} z-10 transition-colors"></div>
+                   ${i !== pres.length - 1 ? '<div class="absolute left-[3px] top-[26px] bottom-[-28px] w-[2px] bg-[#E8E1D5] z-0"></div>' : ''}
+                   <div class="bg-[#FDFBF7] p-5 rounded-[20px] border border-[#F5EFE6] hover:border-[#D47B5A] transition-all shadow-sm hover:shadow-md block">
+                      <div class="flex items-center justify-between mb-3">
+                         <div class="flex items-center gap-2">
+                            <iconify-icon icon="lucide:calendar-clock" class="text-[#D47B5A] flex-shrink-0 text-sm"></iconify-icon>
+                            <span class="text-[11px] font-bold tracking-widest text-[#D47B5A] uppercase">${p.created_at ? p.created_at.slice(0, 10).replace(/-/g, '/') : 'Unknown Date'}</span>
+                         </div>
+                         ${i === 0 ? '<span class="px-2 py-0.5 bg-[#FEE2E2] text-[#991B1B] text-[10px] uppercase font-bold rounded-md tracking-wider">Latest</span>' : ''}
+                      </div>
+                      <p class="text-[15px] font-bold text-[#2D302D] mb-2 leading-tight flex items-center gap-2"><iconify-icon icon="lucide:stethoscope" class="text-[#8B7355]"></iconify-icon> Dr. ${p.doctor_name || 'Unknown'}</p>
+                      <div class="flex gap-2 items-center text-[13px] font-medium text-[#6D726D] bg-white border border-[#F5EFE6] px-3 py-1.5 rounded-xl w-max">
+                         <iconify-icon icon="lucide:pill" class="text-[#D47B5A]"></iconify-icon> ${p.medicines ? p.medicines.length : 0} Prescribed Meds
+                      </div>
+                   </div>
+                </div>`).join('')}</div>`;
             } else {
               historyPrescriptions.innerHTML = '<p>No prescriptions found.</p>';
             }
@@ -879,7 +907,7 @@
 
     btnLoadSummary.addEventListener('click', async () => {
       btnLoadSummary.disabled = true;
-      btnLoadSummary.textContent = 'Generating Analysis...';
+      btnLoadSummary.innerHTML = '<iconify-icon icon="lucide:loader-2" class="animate-spin text-xl"></iconify-icon> Generating...';
       try {
         const base = getBase();
         const res = await fetch(`${base}/health/summary`, {
@@ -915,11 +943,14 @@
           }
         }
       } catch (err) {
-        summaryContent.innerHTML = `<p class="error" style="color:red">Error: ${err.message}</p>`;
+        summaryContent.innerHTML = `<div class="p-4 bg-red-50 rounded-2xl border border-red-100 text-red-700 text-sm flex items-center gap-2"><iconify-icon icon="lucide:alert-circle"></iconify-icon>${err.message}</div>`;
         unhide(viewSummary);
       } finally {
         btnLoadSummary.disabled = false;
-        btnLoadSummary.textContent = 'Generate Summary';
+        btnLoadSummary.innerHTML = '<iconify-icon icon="lucide:check-circle" class="text-xl"></iconify-icon> Summary Generated';
+        setTimeout(() => {
+          btnLoadSummary.innerHTML = '<iconify-icon icon="lucide:bot" class="text-xl"></iconify-icon> Update AI Review';
+        }, 5000);
       }
     });
   }
@@ -1079,7 +1110,7 @@ async function loadReminders(targetEl) {
     reminderQueue.innerHTML = data.map(item => `
       <div class="med-item" style="background: white; padding: 10px 15px; border-radius: 8px; border-left: 5px solid #2563eb; box-shadow: 0 2px 4px rgba(0,0,0,0.05); display: flex; justify-content: space-between; align-items: center;">
         <div>
-          <div style="font-weight: bold; font-size: 1.1em;">${item.medicine}</div>
+          <div style="font-weight: bold; font-size: 1.1em;">${item.medicine} ${item.dosage ? `<span style="font-weight:normal; font-size:0.7em; color:#888;">(${item.dosage})</span>` : ''}</div>
           <div style="font-size: 0.9em; color: #666;">${item.instruction}</div>
         </div>
         <div style="text-align: right;">

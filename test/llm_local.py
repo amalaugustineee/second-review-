@@ -22,8 +22,9 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 import ollama
 
 # ---------- CONFIG ----------
-OLLAMA_MODEL        = "qwen2.5vl"         # text-only model for chat / diet / summaries
-OLLAMA_VISION_MODEL = "qwen2.5vl"  # vision model for prescription & lab report images
+# Use qwen2.5vl for both chat and vision (already downloaded, better instruction-following)
+OLLAMA_MODEL        = "qwen2.5vl"         # text + vision model
+OLLAMA_VISION_MODEL = "qwen2.5vl"         # same model for image understanding
 
 logger = logging.getLogger(__name__)
 
@@ -108,12 +109,16 @@ def vision_analyze(img: Image.Image, prompt: str) -> dict:
     wait=wait_exponential(multiplier=1, min=2, max=10),
     retry=retry_if_exception_type(Exception)
 )
-def _chat_with_retry(prompt: str, json_mode: bool = False) -> str:
+def _chat_with_retry(prompt: str, json_mode: bool = False, system: str = None) -> str:
     """Call llama3.2 text model and return raw text response."""
     try:
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
         kwargs = {
             "model": OLLAMA_MODEL,
-            "messages": [{"role": "user", "content": prompt}]
+            "messages": messages
         }
         if json_mode:
             kwargs["format"] = "json"
@@ -124,21 +129,21 @@ def _chat_with_retry(prompt: str, json_mode: bool = False) -> str:
         raise
 
 
-def llm_generate(prompt: str, json_mode: bool = False):
+def llm_generate(prompt: str, json_mode: bool = False, system: str = None):
     """
     Generate a response from the local Ollama text LLM (llama3.2).
 
     Args:
-        prompt    : The full prompt to send.
-        json_mode : If True, strip markdown fences and parse JSON.
-                    Returns a dict. If False, returns plain text string.
+        prompt    : The full prompt (user turn) to send.
+        json_mode : If True, strip markdown fences and parse JSON. Returns a dict.
+        system    : Optional system message to set the assistant persona.
 
     Raises:
         RuntimeError       : If Ollama server is not reachable.
         json.JSONDecodeError: If json_mode=True and the model returns bad JSON.
     """
     try:
-        raw = _chat_with_retry(prompt, json_mode)
+        raw = _chat_with_retry(prompt, json_mode, system=system)
     except Exception as e:
         raise RuntimeError(
             f"❌ Local LLM (Ollama/{OLLAMA_MODEL}) failed after 3 attempts: {e}\n"

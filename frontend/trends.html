@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitality | Health Trends</title>
+    <title>Mediware | Health Trends</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -207,7 +207,7 @@
           <iconify-icon icon="lucide:heart-pulse"></iconify-icon>
         </div>
         <div>
-          <div class="sidebar-logo-text">Vitality</div>
+          <div class="sidebar-logo-text">Mediware</div>
           <div class="sidebar-logo-sub">Health AI</div>
         </div>
       </div>
@@ -301,7 +301,7 @@
                     <!-- Health Score Gauge -->
                     <div
                         class="lg:col-span-4 bg-[#4D6B53] rounded-[40px] p-8 text-white relative overflow-hidden flex flex-col items-center justify-center text-center shadow-xl shadow-[#4D6B53]/20">
-                        <p class="text-white/70 text-[10px] font-bold uppercase tracking-widest mb-4">Vitality Wellness
+                        <p class="text-white/70 text-[10px] font-bold uppercase tracking-widest mb-4">Mediware Wellness
                             Score</p>
                         <div class="relative w-44 h-44 flex items-center justify-center mb-4">
                             <svg class="w-full h-full" viewBox="0 0 160 160">
@@ -466,7 +466,7 @@
                 }
                 populateParamSelector(allParams);
                 // Load data for all parameters
-                await loadAllParamData(allParams.slice(0, 8)); // limit to 8 for performance
+                await loadAllParamData(allParams); // load all without arbitrary limits
                 renderBiomarkerCards();
                 computeAndRenderScore();
                 renderRadarChart();
@@ -586,7 +586,7 @@
                 const color = PARAM_COLORS[i % PARAM_COLORS.length];
                 const raw = paramDataCache[param];
                 const entries = Array.isArray(raw) ? raw : (raw?.history || raw?.data || []);
-                const points = entries.map(e => ({ x: e.timestamp ? e.timestamp : null, y: parseFloat(e.value) }))
+                const points = entries.map(e => ({ x: e.timestamp ? e.timestamp : null, y: parseFloat(e.risk_percent || 0) }))
                     .filter(p => p.x && !isNaN(p.y))
                     .sort((a, b) => new Date(a.x) - new Date(b.x));
 
@@ -641,7 +641,10 @@
                         },
                         y: {
                             grid: { color: '#F5EFE6' },
-                            ticks: { font: { family: 'Satoshi' } }
+                            ticks: { 
+                                font: { family: 'Satoshi' },
+                                callback: function(value) { return value + '%'; }
+                            }
                         }
                     }
                 }
@@ -651,8 +654,8 @@
         // ============ BIOMARKER SUMMARY CARDS ============
         function renderBiomarkerCards() {
             const container = document.getElementById('biomarkerCards');
-            // Get most recent value for each parameter (up to 4)
-            const params = Object.keys(paramDataCache).slice(0, 4);
+            // Get most recent value for each parameter
+            const params = Object.keys(paramDataCache);
             if (params.length === 0) {
                 container.innerHTML = `<div class="col-span-2 md:col-span-4 text-center text-sm text-[#6D726D] py-4">No data yet.</div>`;
                 return;

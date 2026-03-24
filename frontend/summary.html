@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Health Summary | Vitality</title>
+    <title>Health Summary | Mediware</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -223,7 +223,7 @@
           <iconify-icon icon="lucide:heart-pulse"></iconify-icon>
         </div>
         <div>
-          <div class="sidebar-logo-text">Vitality</div>
+          <div class="sidebar-logo-text">Mediware</div>
           <div class="sidebar-logo-sub">Health AI</div>
         </div>
       </div>
@@ -297,74 +297,87 @@
         <!-- Main Content -->
         <main class="flex-1 p-8 overflow-y-auto custom-scrollbar">
             <div class="max-w-5xl mx-auto">
-                <!-- Header -->
+                <!-- Hero Banner for AI Summary -->
                 <div class="mb-8">
-                    <h1 class="text-3xl font-bold text-[#2D302D] mb-1">Health Summary</h1>
-                    <p class="text-[#6D726D]">AI-powered analysis based on your medical history</p>
-                </div>
+                    <div class="relative overflow-hidden bg-gradient-to-br from-[#4D6B53] to-[#88A68B] rounded-[32px] p-8 md:p-10 shadow-xl shadow-[#4D6B53]/20 border border-[#88A68B]/30 flex flex-col md:flex-row items-center justify-between gap-8">
+                        <!-- Decorative background element -->
+                        <div class="absolute -right-20 -top-20 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>
+                        <div class="absolute -left-10 -bottom-10 w-40 h-40 bg-black/10 rounded-full blur-2xl pointer-events-none"></div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                    <!-- Lab Reports History -->
-                    <div class="bg-white rounded-[28px] p-6 shadow-md border border-[#F5EFE6]">
-                        <h2 class="text-lg font-bold text-[#2D302D] mb-4 flex items-center gap-2">
-                            <iconify-icon icon="lucide:microscope" class="text-[#88A68B]"></iconify-icon>
-                            Recent Lab Reports
-                        </h2>
-                        <div id="historyReports" class="text-sm text-[#6D726D]">
-                            <div class="flex items-center gap-2">
-                                <iconify-icon icon="lucide:loader-2" class="animate-spin text-[#88A68B]"></iconify-icon>
-                                Loading...
+                        <div class="relative z-10 text-white max-w-xl">
+                            <div class="inline-flex items-center gap-1.5 px-3 py-1 bg-white/20 rounded-full text-xs font-bold tracking-widest uppercase mb-4 text-[#F5EFE6] border border-white/20">
+                                <iconify-icon icon="lucide:sparkles"></iconify-icon> Premium AI Insight
                             </div>
+                            <h1 class="text-3xl md:text-4xl font-bold text-white mb-3">Comprehensive Health Review</h1>
+                            <p class="text-[#E8E1D5] text-sm md:text-base leading-relaxed mb-0">Our local AI agent analyzes your entire chronologic history—crossing lab reports with prescriptions—to uncover deep insights about your current trajectory, flag risks, and outline actionable steps.</p>
+                        </div>
+                        
+                        <div class="relative z-10 flex-shrink-0 w-full md:w-auto">
+                            <button id="btnLoadSummary"
+                                class="w-full md:w-auto flex items-center justify-center gap-2 px-8 py-4 bg-white text-[#4D6B53] hover:bg-[#F5EFE6] hover:scale-105 active:scale-95 rounded-2xl font-bold text-base transition-all shadow-[0_8px_30px_rgb(0,0,0,0.12)]">
+                                <iconify-icon icon="lucide:bot" class="text-xl"></iconify-icon>
+                                Generate AI Review
+                            </button>
                         </div>
                     </div>
 
-                    <!-- Prescriptions History -->
-                    <div class="bg-white rounded-[28px] p-6 shadow-md border border-[#F5EFE6]">
-                        <h2 class="text-lg font-bold text-[#2D302D] mb-4 flex items-center gap-2">
-                            <iconify-icon icon="lucide:pill" class="text-[#D47B5A]"></iconify-icon>
-                            Recent Prescriptions
-                        </h2>
-                        <div id="historyPrescriptions" class="text-sm text-[#6D726D]">
-                            <div class="flex items-center gap-2">
-                                <iconify-icon icon="lucide:loader-2" class="animate-spin text-[#D47B5A]"></iconify-icon>
-                                Loading...
-                            </div>
+                    <!-- AI Summary Output Area (Hidden initially) -->
+                    <div id="viewSummary" class="hidden mt-6">
+                        <div class="bg-white rounded-[32px] p-8 shadow-xl shadow-black/5 border border-[#88A68B]/40 relative overflow-hidden">
+                            <div class="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-[#4D6B53] via-[#88A68B] to-[#D47B5A]"></div>
+                            <h2 class="text-xl font-bold text-[#2D302D] flex items-center gap-2 mb-6">
+                                <iconify-icon icon="lucide:clipboard-check" class="text-[#4D6B53]"></iconify-icon>
+                                AI Medical Analysis
+                            </h2>
+                            <div id="summaryContent" class="md-output text-[15px] leading-relaxed text-[#2D302D]"></div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Trends Chart -->
-                <div class="bg-white rounded-[28px] p-6 shadow-md border border-[#F5EFE6] mb-6" id="summaryGraphs"
-                    style="display:none;">
-                    <h2 class="text-lg font-bold text-[#2D302D] mb-4 flex items-center gap-2">
-                        <iconify-icon icon="lucide:trending-up" class="text-[#88A68B]"></iconify-icon>
-                        Health Risk Trends
-                    </h2>
-                    <div class="h-[280px]">
+                <div class="bg-white rounded-[32px] p-8 shadow-xl shadow-black/5 border border-[#F5EFE6] mb-8" id="summaryGraphs" style="display:none;">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-xl font-bold text-[#2D302D] flex items-center gap-2">
+                            <iconify-icon icon="lucide:activity" class="text-[#D47B5A] p-2 bg-[#D47B5A]/10 rounded-xl"></iconify-icon>
+                            Aggregated Risk Trends
+                        </h2>
+                        <a href="trends.html" class="text-sm font-bold text-[#88A68B] hover:text-[#4D6B53] flex items-center gap-1 transition-colors">
+                            Detailed Metrics <iconify-icon icon="lucide:arrow-right"></iconify-icon>
+                        </a>
+                    </div>
+                    <div class="h-[320px] w-full bg-[#FDFBF7] rounded-[24px] p-4 border border-[#E8E1D5]">
                         <canvas id="summaryChart"></canvas>
                     </div>
                 </div>
 
-                <!-- AI Summary -->
-                <div class="bg-white rounded-[28px] p-6 shadow-md border border-[#F5EFE6]">
-                    <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-lg font-bold text-[#2D302D] flex items-center gap-2">
-                            <iconify-icon icon="fluent:bot-24-filled" class="text-[#4D6B53]"></iconify-icon>
-                            AI Health Analysis
+                <!-- Historical Timelines -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                    <!-- Lab Reports History -->
+                    <div class="bg-white rounded-[32px] p-8 shadow-xl shadow-black/5 border border-[#F5EFE6]">
+                        <h2 class="text-xl font-bold text-[#2D302D] mb-6 flex items-center gap-2">
+                            <iconify-icon icon="lucide:microscope" class="text-[#88A68B] p-2 bg-[#88A68B]/10 rounded-xl"></iconify-icon>
+                            Lab Report History
                         </h2>
-                        <button id="btnLoadSummary"
-                            class="flex items-center gap-2 px-5 py-2.5 bg-[#4D6B53] text-white rounded-2xl font-bold text-sm hover:bg-[#88A68B] transition-all shadow-md">
-                            <iconify-icon icon="lucide:sparkles"></iconify-icon>
-                            Generate Summary
-                        </button>
+                        <div id="historyReports" class="text-sm text-[#6D726D]">
+                            <div class="flex items-center gap-2 p-6 bg-[#FDFBF7] rounded-2xl border border-[#F5EFE6]">
+                                <iconify-icon icon="lucide:loader-2" class="animate-spin text-[#88A68B] text-xl"></iconify-icon>
+                                <span class="font-medium">Loading medical records...</span>
+                            </div>
+                        </div>
                     </div>
-                    <p class="text-sm text-[#6D726D] mb-4">
-                        Click "Generate Summary" to get an AI analysis of your current health condition based on your
-                        lab reports and prescriptions.
-                    </p>
-                    <div id="viewSummary" class="hidden">
-                        <div id="summaryContent"
-                            class="bg-[#FDFBF7] rounded-2xl p-6 border border-[#F5EFE6] leading-relaxed"></div>
+
+                    <!-- Prescriptions History -->
+                    <div class="bg-white rounded-[32px] p-8 shadow-xl shadow-black/5 border border-[#F5EFE6]">
+                        <h2 class="text-xl font-bold text-[#2D302D] mb-6 flex items-center gap-2">
+                            <iconify-icon icon="lucide:pill" class="text-[#D47B5A] p-2 bg-[#D47B5A]/10 rounded-xl"></iconify-icon>
+                            Prescription History
+                        </h2>
+                        <div id="historyPrescriptions" class="text-sm text-[#6D726D]">
+                            <div class="flex items-center gap-2 p-6 bg-[#FDFBF7] rounded-2xl border border-[#F5EFE6]">
+                                <iconify-icon icon="lucide:loader-2" class="animate-spin text-[#D47B5A] text-xl"></iconify-icon>
+                                <span class="font-medium">Loading prescriptions...</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

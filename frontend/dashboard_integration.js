@@ -22,7 +22,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                             <iconify-icon icon="lucide:pill" class="text-sm text-[#88A68B]"></iconify-icon>
                         </div>
                         <div class="flex-1 min-w-0">
-                            <p class="text-xs font-medium text-[#4D6B53] truncate">${med.medicine}</p>
+                            <p class="text-xs font-medium text-[#4D6B53] truncate">${med.medicine} ${med.dosage ? `<span class="opacity-70">(${med.dosage})</span>` : ''}</p>
                             <p class="text-xs text-[#6D726D]">${med.time} - ${med.instruction}</p>
                         </div>
                     </div>`;

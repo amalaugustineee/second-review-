@@ -44,3 +44,16 @@ class PrescriptionMedicine(SQLModel, table=True):
     timings: Optional[str] = None # e.g. "After Food", "Before Breakfast"
     
     prescription: Optional[Prescription] = Relationship(back_populates="medicines")
+
+
+class DietPlan(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.now)
+    cuisine: str = ""
+    age: int = 0
+    weight: float = 0.0
+    health_goals: str = ""
+    calorie_target: int = 2000
+    allergies: str = ""
+    plan_json: str  # Full JSON plan as string
+    macros_summary: str = ""  # e.g. "Protein: 120g, Carbs: 250g, Fats: 70g"

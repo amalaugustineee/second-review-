@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitality | Medicine & Pharmacy</title>
+    <title>Mediware | Medicine & Pharmacy</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <link href="https://api.fontshare.com/v2/css?f[]=outfit@300,400,500,600,700&f[]=satoshi@400,500,700&display=swap"
@@ -207,7 +207,7 @@
           <iconify-icon icon="lucide:heart-pulse"></iconify-icon>
         </div>
         <div>
-          <div class="sidebar-logo-text">Vitality</div>
+          <div class="sidebar-logo-text">Mediware</div>
           <div class="sidebar-logo-sub">Health AI</div>
         </div>
       </div>
@@ -407,6 +407,8 @@
             prescFileName.classList.remove('hidden');
         }
 
+        let activePrescPoll = null;
+
         // ---- Analyze ----
         document.getElementById('btnAnalyzePresc').addEventListener('click', async () => {
             if (!currentPrescFile) { alert('Please select a prescription file first.'); return; }
@@ -415,11 +417,11 @@
             const resultDiv = document.getElementById('prescAnalysisResult');
 
             btn.disabled = true;
-            btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="spin-anim"></iconify-icon> Analyzing…';
+            btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="spin-anim"></iconify-icon> Uploading…';
             section.classList.remove('hidden');
-            resultDiv.innerHTML = `<div class="flex flex-col items-center py-8 text-center">
+            resultDiv.innerHTML = `<div class="flex flex-col items-center py-8 text-center" id="prescLoadingDiv">
                 <iconify-icon icon="lucide:loader-2" class="text-3xl text-[#88A68B] spin-anim mb-3"></iconify-icon>
-                <p class="font-bold text-[#4D6B53]">AI is reading your prescription…</p>
+                <p class="font-bold text-[#4D6B53]">Sending to AI — you can browse other pages while this runs…</p>
                 <p class="text-xs text-[#6D726D] mt-1">This may take 20–30 seconds</p>
             </div>`;
             section.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -429,17 +431,87 @@
 
             try {
                 const res = await fetch(`${API_BASE}/prescription`, { method: 'POST', body: fd });
-                if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Analysis failed'); }
-                const data = await res.json();
-                renderPrescResult(data, resultDiv);
-                loadPrescriptionHistory();
+                if (!res.ok) { const err = await res.json(); throw new Error(err.detail || 'Analysis initialization failed'); }
+                const initData = await res.json();
+                const jobId = initData.job_id;
+                
+                if (!jobId) throw new Error('Did not receive a job ID from the server.');
+
+                // Persist job_id to allow background browsing
+                localStorage.setItem('prescJobId', jobId);
+                
+                btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="spin-anim"></iconify-icon> Analyzing…';
+                startPrescPolling(jobId);
+
             } catch (err) {
-                resultDiv.innerHTML = `<div class="p-4 bg-red-50 rounded-2xl border border-red-100 text-red-700 text-sm">
-                    <iconify-icon icon="lucide:alert-circle" class="mr-1"></iconify-icon>${err.message}</div>`;
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<iconify-icon icon="lucide:sparkles"></iconify-icon> Extract Medicine Details';
+                showPrescError(err.message);
             }
+        });
+
+        function startPrescPolling(jobId) {
+            if (activePrescPoll) clearInterval(activePrescPoll);
+            
+            const btn = document.getElementById('btnAnalyzePresc');
+            const resultDiv = document.getElementById('prescAnalysisResult');
+
+            activePrescPoll = setInterval(async () => {
+                try {
+                    const pollRes = await fetch(`${API_BASE}/jobs/${jobId}`);
+                    if (!pollRes.ok) throw new Error('Failed to check job status');
+                    const pollData = await pollRes.json();
+                    
+                    if (pollData.status === 'done') {
+                        clearInterval(activePrescPoll);
+                        activePrescPoll = null;
+                        localStorage.removeItem('prescJobId');
+                        
+                        btn.disabled = false;
+                        btn.innerHTML = '<iconify-icon icon="lucide:sparkles"></iconify-icon> Extract Medicine Details';
+                        
+                        renderPrescResult(pollData.result, resultDiv);
+                        loadPrescriptionHistory();
+                    } else if (pollData.status === 'failed') {
+                        clearInterval(activePrescPoll);
+                        activePrescPoll = null;
+                        localStorage.removeItem('prescJobId');
+                        throw new Error(pollData.error || 'The background analysis failed.');
+                    }
+                } catch (pollErr) {
+                    if (activePrescPoll) clearInterval(activePrescPoll);
+                    activePrescPoll = null;
+                    localStorage.removeItem('prescJobId');
+                    showPrescError(pollErr.message);
+                }
+            }, 3000);
+        }
+
+        function showPrescError(msg) {
+            const btn = document.getElementById('btnAnalyzePresc');
+            const resultDiv = document.getElementById('prescAnalysisResult');
+            resultDiv.innerHTML = `<div class="p-4 bg-red-50 rounded-2xl border border-red-100 text-red-700 text-sm">
+                <iconify-icon icon="lucide:alert-circle" class="mr-1"></iconify-icon>${msg}</div>`;
+            btn.disabled = false;
+            btn.innerHTML = '<iconify-icon icon="lucide:sparkles"></iconify-icon> Extract Medicine Details';
+        }
+
+        // ---- Resume Polling on Return ----
+        window.addEventListener('pageshow', () => {
+            const savedJobId = localStorage.getItem('prescJobId');
+            if (!savedJobId) return;
+
+            const btn = document.getElementById('btnAnalyzePresc');
+            const section = document.getElementById('prescAnalysisSection');
+            const resultDiv = document.getElementById('prescAnalysisResult');
+
+            btn.disabled = true;
+            btn.innerHTML = '<iconify-icon icon="lucide:loader-2" class="spin-anim"></iconify-icon> Analyzing…';
+            section.classList.remove('hidden');
+            resultDiv.innerHTML = `<div class="flex flex-col items-center py-8 text-center" id="prescLoadingDiv">
+                <iconify-icon icon="lucide:loader-2" class="text-3xl text-[#88A68B] spin-anim mb-3"></iconify-icon>
+                <p class="font-bold text-[#4D6B53]">Analysis still running in background…</p>
+            </div>`;
+            
+            startPrescPolling(savedJobId);
         });
 
         function renderPrescResult(data, container) {
@@ -544,7 +616,7 @@
                         <iconify-icon icon="lucide:pill" class="text-[#88A68B]"></iconify-icon>
                     </div>
                     <div class="flex-1">
-                        <p class="font-bold text-sm text-[#2D302D]">${r.medicine}</p>
+                        <p class="font-bold text-sm text-[#2D302D]">${r.medicine} ${r.dosage ? `<span class="font-normal text-xs text-[#88A68B] ml-1">(${r.dosage})</span>` : ''}</p>
                         <p class="text-xs text-[#6D726D]">${r.instruction || 'As prescribed'}</p>
                     </div>
                     <div class="text-right">

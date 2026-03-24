@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Vitality Companion | Dashboard</title>
+    <title>Mediware Companion | Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -272,7 +272,7 @@
           <iconify-icon icon="lucide:heart-pulse"></iconify-icon>
         </div>
         <div>
-          <div class="sidebar-logo-text">Vitality</div>
+          <div class="sidebar-logo-text">Mediware</div>
           <div class="sidebar-logo-sub">Health AI</div>
         </div>
       </div>
@@ -378,7 +378,7 @@
                         <div class="absolute -right-8 -top-8 opacity-10">
                             <iconify-icon icon="ph:leaf-fill" class="text-[180px]"></iconify-icon>
                         </div>
-                        <h2 class="text-2xl font-bold mb-2">Welcome to Vitality</h2>
+                        <h2 class="text-2xl font-bold mb-2">Welcome to Mediware</h2>
                         <p class="text-white/80 text-sm leading-relaxed mb-6">
                             Upload a lab report or prescription to get started. Your AI health assistant is ready to
                             analyze your data and answer your health questions.
@@ -505,7 +505,7 @@
                                 </div>
                                 <div
                                     class="bg-white/10 text-white p-3.5 text-sm leading-relaxed rounded-[16px_16px_16px_4px] max-w-[88%]">
-                                    👋 Hi! I'm your Vitality AI assistant. I can analyze your health data, answer
+                                    👋 Hi! I'm your Mediware AI assistant. I can analyze your health data, answer
                                     medical questions, and help you understand your lab results. What would you like to
                                     know?
                                 </div>
@@ -573,7 +573,7 @@
                         <iconify-icon icon="lucide:pill" class="text-sm text-[#88A68B]"></iconify-icon>
                     </div>
                     <div class="flex-1 min-w-0">
-                        <p class="text-xs font-medium text-[#4D6B53] truncate">${med.medicine}</p>
+                        <p class="text-xs font-medium text-[#4D6B53] truncate">${med.medicine} ${med.dosage ? `<span class="opacity-70">(${med.dosage})</span>` : ''}</p>
                         <p class="text-[10px] text-[#6D726D]">${med.date} · ${med.time}</p>
                     </div>
                 </div>
@@ -608,7 +608,7 @@
                         <iconify-icon icon="lucide:pill" class="text-lg ${isNext ? 'text-white' : 'text-[#88A68B]'}"></iconify-icon>
                     </div>
                     <div class="flex-1">
-                        <div class="font-bold text-[#2D302D] text-sm">${item.medicine}</div>
+                        <div class="font-bold text-[#2D302D] text-sm">${item.medicine} ${item.dosage ? `<span class="font-normal text-xs text-[#88A68B] ml-1">(${item.dosage})</span>` : ''}</div>
                         <div class="text-xs text-[#6D726D] mt-0.5">${item.instruction || 'As prescribed'}</div>
                     </div>
                     <div class="text-right flex-shrink-0">
@@ -642,10 +642,15 @@
                     return;
                 }
 
-                // Load first 2 parameters for display
-                const colors = ['#88A68B', '#D47B5A', '#A8D1D1', '#E8B86D'];
+                // Load all parameters for display
+                const colors = [
+                    '#88A68B', '#D47B5A', '#A8D1D1', '#E8B86D', 
+                    '#4D6B53', '#F2A6A2', '#8EA9DB', '#F4D03F',
+                    '#9B59B6', '#34495E', '#16A085', '#27AE60'
+                ];
                 const datasets = [];
-                for (let i = 0; i < Math.min(params.length, 2); i++) {
+                for (let i = 0; i < params.length; i++) {
+                    const color = colors[i % colors.length];
                     try {
                         const r = await fetch(`${API_BASE}/trends/${encodeURIComponent(params[i])}`);
                         if (!r.ok) continue;
@@ -653,13 +658,13 @@
                         if (points.length > 0) {
                             datasets.push({
                                 label: params[i],
-                                data: points.map(p => ({ x: p.timestamp, y: p.value })),
-                                borderColor: colors[i],
-                                backgroundColor: colors[i] + '20',
+                                data: points.map(p => ({ x: p.timestamp, y: p.risk_percent })),
+                                borderColor: color,
+                                backgroundColor: color + '20',
                                 borderWidth: 3,
                                 tension: 0.4,
                                 fill: true,
-                                pointBackgroundColor: colors[i],
+                                pointBackgroundColor: color,
                                 pointBorderColor: '#fff',
                                 pointBorderWidth: 2,
                                 pointRadius: 5
@@ -694,12 +699,25 @@
                                 bodyColor: '#6D726D',
                                 borderColor: '#F5EFE6',
                                 borderWidth: 1,
-                                padding: 10
+                                padding: 10,
+                                callbacks: {
+                                    label: function(context) {
+                                        return context.dataset.label + ': ' + context.parsed.y + '% Risk';
+                                    }
+                                }
                             }
                         },
                         scales: {
                             x: { type: 'time', time: { unit: 'day' }, grid: { display: false } },
-                            y: { beginAtZero: false, grid: { color: '#F5EFE6', borderDash: [4, 4] } }
+                            y: { 
+                                beginAtZero: false, 
+                                grid: { color: '#F5EFE6', borderDash: [4, 4] },
+                                ticks: {
+                                    callback: function(value) {
+                                        return value + '%';
+                                    }
+                                }
+                            }
                         }
                     }
                 });
